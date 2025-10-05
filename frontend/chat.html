@@ -1,0 +1,137 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>Chat - Shreej Talkies</title>
+  <style>
+    body {
+      font-family: Arial, sans-serif;
+      background: #f5f7fa;
+      display: flex;
+      flex-direction: column;
+      height: 100vh;
+      margin: 0;
+    }
+    #messages {
+      flex: 1;
+      padding: 20px;
+      overflow-y: auto;
+    }
+    .msg {
+      margin-bottom: 10px;
+      padding: 10px;
+      border-radius: 8px;
+      max-width: 70%;
+    }
+    .user {
+      background: #d1e7ff;
+      align-self: flex-end;
+    }
+    .bot {
+      background: #e2e3e5;
+      align-self: flex-start;
+    }
+    #inputArea {
+      display: flex;
+      padding: 10px;
+      background: white;
+      border-top: 1px solid #ccc;
+    }
+    input {
+      flex: 1;
+      padding: 10px;
+      border: 1px solid #ccc;
+      border-radius: 6px;
+      font-size: 1rem;
+    }
+    button {
+      margin-left: 10px;
+      padding: 10px 15px;
+      border: none;
+      background: #4a90e2;
+      color: white;
+      border-radius: 6px;
+      cursor: pointer;
+    }
+  </style>
+</head>
+<body>
+
+  <div id="messages"></div>
+
+  <div id="inputArea">
+    <input id="messageInput" placeholder="Type your message...">
+    <button id="sendBtn">Send</button>
+    <button id="logoutBtn">Logout</button>
+  </div>
+
+  <!-- ✅ Firebase SDKs (version 8 works well with popup auth) -->
+  <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-app.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-auth.js"></script>
+
+  <script>
+    // ✅ Your actual Firebase config
+    const firebaseConfig = {
+      apiKey: "AIzaSyCDvGS8KDkYplnGVluq0pGVLnVKMoZoO-E",
+      authDomain: "shreej-talkies.firebaseapp.com",
+      projectId: "shreej-talkies",
+      storageBucket: "shreej-talkies.appspot.com",
+      messagingSenderId: "855808491655",
+      appId: "1:855808491655:web:5cffb45ae3eea3a1993822",
+      measurementId: "G-QRNHJFSPDW"
+    };
+
+    firebase.initializeApp(firebaseConfig);
+    const auth = firebase.auth();
+
+    let currentUID = null;
+
+    // ✅ Wait for Firebase auth state
+    auth.onAuthStateChanged(async (user) => {
+      if (!user) {
+        window.location.href = "login.html"; // redirect if not logged in
+        return;
+      }
+
+      currentUID = user.uid;
+
+      // ✅ Handle sending messages
+      document.getElementById('sendBtn').onclick = async () => {
+        const message = document.getElementById('messageInput').value.trim();
+        if (!message) return;
+
+        const msgBox = document.getElementById('messages');
+        msgBox.innerHTML += `<div class="msg user">You: ${message}</div>`;
+        document.getElementById('messageInput').value = '';
+
+        try {
+          const response = await fetch('http://127.0.0.1:5000/chat', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ uid: currentUID, message })
+          });
+
+          const data = await response.json();
+
+          if (data.reply) {
+            msgBox.innerHTML += `<div class="msg bot">Bot: ${data.reply}</div>`;
+          } else if (data.error) {
+            msgBox.innerHTML += `<div class="msg bot">❌ Error: ${data.error}</div>`;
+          }
+        } catch (err) {
+          msgBox.innerHTML += `<div class="msg bot">❌ Network error. Try again.</div>`;
+        }
+
+        msgBox.scrollTop = msgBox.scrollHeight;
+      };
+
+      // ✅ Logout handler
+      document.getElementById('logoutBtn').onclick = () => {
+        auth.signOut().then(() => {
+          window.location.href = "login.html";
+        });
+      };
+    });
+  </script>
+</body>
+</html>

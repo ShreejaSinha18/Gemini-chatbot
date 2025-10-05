@@ -1,65 +1,69 @@
 from flask import Flask, request, jsonify
-from flask_cors import CORS
-from sqlalchemy import create_engine, Column, Integer, String, Text, DateTime
-from sqlalchemy.orm import sessionmaker, declarative_base
-from datetime import datetime
-import google.generativeai as genai
-import os
+import firebase_admin
+from firebase_admin import credentials, firestore, auth
+from chatbot import get_gemini_reply
 from dotenv import load_dotenv
+import os
 
+# Load environment variables
 load_dotenv()
-api_key = os.getenv("GEMINI_API_KEY")
-genai.configure(api_key=api_key)
-model = genai.GenerativeModel("gemini-2.5-pro")
+
+# Initialize Firebase
+cred_path = os.getenv("FIREBASE_CRED_PATH")
+if not cred_path or not os.path.exists(cred_path):
+    raise FileNotFoundError("Firebase credentials file not found. Check FIREBASE_CRED_PATH in .env")
+
+cred = credentials.Certificate(cred_path)
+firebase_admin.initialize_app(cred)
+db = firestore.client()
+
 app = Flask(__name__)
+
+from flask_cors import CORS
 CORS(app)
 
-engine = create_engine('sqlite:///chatbot.db')
-Session = sessionmaker(bind=engine)
-Base = declarative_base()
+@app.route('/login', methods=['POST'])
+def verify_token():
+    token = request.json.get('token')
+    if not token:
+        return jsonify({'error': 'Token is required'}), 400
 
-class Chat(Base):
-    __tablename__ = 'chats'
-    id = Column(Integer, primary_key=True)
-    user_id = Column(String(100))
-    message = Column(Text)
-    reply = Column(Text)
-    timestamp = Column(DateTime, default=datetime.utcnow)
-
-Base.metadata.create_all(engine)
-
-def get_gemini_response(prompt: str) -> str:
     try:
-        response = model.generate_content(prompt)
-        return response.text.strip()
+        decoded = auth.verify_id_token(token)
+        uid = decoded['uid']
+        email = decoded.get('email', '')
+
+        user_ref = db.collection('users').document(uid)
+        user_ref.set({'email': email}, merge=True)
+
+        return jsonify({'message': 'User verified', 'uid': uid})
     except Exception as e:
-        return f"Error: {str(e)}"
+        return jsonify({'error': str(e)}), 401
 
 @app.route('/chat', methods=['POST'])
 def chat():
     data = request.json
-    user_id = data.get("user_id")
-    message = data.get("message")
-    if not user_id or not message:
-        return jsonify({"error": "Missing user_id or message"}), 400
+    uid = data.get('uid')
+    user_message = data.get('message')
 
-    reply = get_gemini_response(message)
+    if not uid or not user_message:
+        return jsonify({'error': 'Missing uid or message'}), 400
 
-    session = Session()
-    chat = Chat(user_id=user_id, message=message, reply=reply)
-    session.add(chat)
-    session.commit()
-    session.close()
+    if len(user_message) > 1000:
+        return jsonify({'error': 'Message too long'}), 400
 
-    return jsonify({"reply": reply})
+    try:
+        reply = get_gemini_reply(user_message)
 
-@app.route('/history/<user_id>', methods=['GET'])
-def history(user_id):
-    session = Session()
-    chats = session.query(Chat).filter(Chat.user_id == user_id).order_by(Chat.timestamp).all()
-    session.close()
-    history = [{"message": c.message, "reply": c.reply, "timestamp": c.timestamp.isoformat()} for c in chats]
-    return jsonify({"history": history})
+        chat_ref = db.collection('users').document(uid).collection('chats').document()
+        chat_ref.set({
+            'user_message': user_message,
+            'bot_reply': reply
+        })
 
-if __name__ == "__main__":
+        return jsonify({'reply': reply})
+    except Exception as e:
+        return jsonify({'error': str(e)}), 500
+
+if __name__ == '__main__':
     app.run(debug=True)

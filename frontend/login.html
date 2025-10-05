@@ -1,0 +1,95 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>Login - Shreej Talkies</title>
+  <style>
+    body {
+      background: #f5f7fa;
+      font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      height: 100vh;
+      margin: 0;
+    }
+    .login-box {
+      background: white;
+      padding: 30px 40px;
+      border-radius: 10px;
+      box-shadow: 0 8px 24px rgba(0,0,0,0.1);
+      text-align: center;
+    }
+    h1 {
+      margin-bottom: 20px;
+      color: #333;
+    }
+    button {
+      background: #4a90e2;
+      color: white;
+      border: none;
+      padding: 10px 25px;
+      border-radius: 25px;
+      font-size: 1rem;
+      cursor: pointer;
+      transition: background-color 0.3s;
+    }
+    button:hover {
+      background: #357abd;
+    }
+  </style>
+</head>
+<body>
+
+  <div class="login-box">
+    <h1>🔐 Login to Shreej Talkies</h1>
+    <button id="loginBtn">Sign in with Google</button>
+  </div>
+
+  <!-- ✅ Firebase SDK (version 8 for compatibility with global 'firebase' variable) -->
+  <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-app.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-auth.js"></script>
+
+  <script>
+    // ✅ Your Firebase configuration (replace apiKey only)
+    const firebaseConfig = {
+      apiKey: "AIzaSyCDvGS8KDkYplnGVluq0pGVLnVKMoZoO-E",
+      authDomain: "shreej-talkies.firebaseapp.com",
+      projectId: "shreej-talkies",
+      storageBucket: "shreej-talkies.firebasestorage.app",
+      messagingSenderId: "855808491655",
+      appId: "1:855808491655:web:5cffb45ae3eea3a1993822",
+      measurementId: "G-QRNHJFSPDW"
+    };
+
+    // ✅ Initialize Firebase
+    firebase.initializeApp(firebaseConfig);
+    const auth = firebase.auth();
+
+    // ✅ Login button click handler
+    document.getElementById("loginBtn").addEventListener("click", async () => {
+      try {
+        const provider = new firebase.auth.GoogleAuthProvider();
+        const result = await auth.signInWithPopup(provider);
+        const user = result.user;
+        const token = await user.getIdToken();
+
+        // ✅ Send token to backend
+        await fetch("http://127.0.0.1:5000/login", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ token })
+        });
+
+        localStorage.setItem("uid", user.uid);
+        alert("Login successful!");
+        window.location.href = "chat.html";
+      } catch (error) {
+        console.error("Login error:", error);
+        alert("Login failed. Check console for details.");
+      }
+    });
+  </script>
+
+</body>
+</html>
